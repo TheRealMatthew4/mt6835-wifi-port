@@ -6,8 +6,10 @@ wait_for() { n=0; while [ ! -e "$1" ] && [ $n -lt "$2" ]; do sleep 1; n=$((n + 1
 ins() { [ -d /sys/module/$1 ] || insmod $D/$1.ko $2 || { echo "vegas-wifi: cannot load $1"; exit 1; }; }
 [ -d "$D" ] || { echo "vegas-wifi: no modules for $(uname -r)"; exit 1; }
 for m in dev proc sys; do mountpoint -q $A/$m || mount --bind /$m $A/$m; done
+# The radio needs its power domain controller, which can appear ~20 s into boot.
+wait_for "/sys/bus/platform/drivers/mtk-power-controller/1c001000.syscon:power-controller" 60 || echo "vegas-wifi: power controller not ready, trying anyway"
 ins rfkill; ins cfg80211; ins connadp; ins btif_drv; ins wmt_drv
-[ -e /dev/stpwmt ] || timeout 25 chroot $A /vendor/bin/wmt_loader </dev/null >/dev/null 2>&1
+[ -e /dev/stpwmt ] || timeout 45 chroot $A /vendor/bin/wmt_loader </dev/null >/dev/null 2>&1
 wait_for /dev/stpwmt 20 || { echo "vegas-wifi: /dev/stpwmt never appeared"; exit 1; }
 ps -eo args | grep -q '[f]ake-logd.py' || nohup python3 /usr/local/bin/fake-logd.py </dev/null >>/var/log/android-helpers.log 2>&1 &
 sleep 1

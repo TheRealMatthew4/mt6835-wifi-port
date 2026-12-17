@@ -1052,11 +1052,22 @@ INT32 mtk_wcn_consys_hw_init(VOID)
 	if (iRet)
 		WMT_PLAT_PR_ERR("WMT platform driver registered failed(%d)\n", iRet);
 	else {
-		while (atomic_read(&g_probe_called) == 0 && retry < 100) {
+		/* On mainline the probe is deferred until the power domain
+		 * controller is up, which can be ~20 s into boot.
+		 */
+		while (atomic_read(&g_probe_called) == 0 && retry < 600) {
 			osal_sleep_ms(50);
 			retry++;
-			WMT_PLAT_PR_INFO("g_probe_called = 0, retry = %d\n", retry);
 		}
+		WMT_PLAT_PR_INFO("g_probe_called = %d, retry = %d\n",
+				 atomic_read(&g_probe_called), retry);
+	}
+
+	if (!wmt_consys_ic_ops) {
+		WMT_PLAT_PR_ERR("consys device never probed\n");
+		if (!iRet)
+			platform_driver_unregister(&mtk_wmt_dev_drv);
+		return -ENODEV;
 	}
 
 	if (wmt_consys_ic_ops->consys_ic_pmic_register_device) {
