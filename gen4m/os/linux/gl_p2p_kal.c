@@ -2623,11 +2623,11 @@ void kalP2pIndicateChnlSwitchStarted(struct ADAPTER *prAdapter,
 
 #if (KERNEL_VERSION(6, 3, 0) <= CFG80211_VERSION_CODE)
 	cfg80211_ch_switch_started_notify(prNetdevice, &chandef,
-				  ucLinkIdx, ucCsaCount, fgQuiet, 0);
+				  ucLinkIdx, ucCsaCount, fgQuiet);
 #elif (KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE) || \
 	(CFG_ADVANCED_80211_MLO == 1)
 	cfg80211_ch_switch_started_notify(prNetdevice, &chandef,
-					  ucLinkIdx, ucCsaCount, fgQuiet, 0);
+					  ucLinkIdx, ucCsaCount, fgQuiet);
 #elif KERNEL_VERSION(5, 11, 0) <= CFG80211_VERSION_CODE
 	cfg80211_ch_switch_started_notify(prNetdevice, &chandef, ucCsaCount,
 					  fgQuiet);
@@ -2791,7 +2791,7 @@ void kalP2pIndicateChnlSwitch(struct ADAPTER *prAdapter,
 		linkIdx, 0);
 #endif
 #else
-	cfg80211_ch_switch_notify(prNetdevice, &chandef);
+	cfg80211_ch_switch_notify(prNetdevice, &chandef, 0);
 #endif
 	netif_carrier_on(prNetdevice);
 	netif_tx_start_all_queues(prNetdevice);

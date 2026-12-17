@@ -8,7 +8,7 @@
 #define FOURWAYHANDSHAKE_H
 
 #if 0
-#include <stdarg.h>    /*for va_list*/
+#include <linux/stdarg.h>    /*for va_list*/
 #include <stddef.h>    /*for NULL*/
 #include <string.h>    /*for memcpy*/
 #include <sys/time.h>  /*for os_get_reltime*/

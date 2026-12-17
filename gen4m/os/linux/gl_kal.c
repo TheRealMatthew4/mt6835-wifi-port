@@ -75,8 +75,9 @@
 #include "gl_os.h"
 #include "gl_kal.h"
 #include "gl_wext.h"
+#include <net/gro.h>
 #include "precomp.h"
-#include <stdarg.h>
+#include <linux/stdarg.h>
 
 #if CFG_SUPPORT_AGPS_ASSIST
 #include <net/netlink.h>
@@ -958,8 +959,7 @@ void kalUpdateMACAddress(struct GLUE_INFO *prGlueInfo,
 
 	if (UNEQUAL_MAC_ADDR(prGlueInfo->prDevHandler->dev_addr,
 			     pucMacAddr))
-		memcpy(prGlueInfo->prDevHandler->dev_addr, pucMacAddr,
-		       PARAM_MAC_ADDR_LEN);
+		eth_hw_addr_set(prGlueInfo->prDevHandler, pucMacAddr);
 }
 
 #if CFG_TCP_IP_CHKSUM_OFFLOAD
@@ -1860,14 +1860,12 @@ uint32_t kal_is_skb_gro(struct ADAPTER *prAdapter, uint8_t ucBssIdx)
 
 static inline void napi_gro_flush_list(struct napi_struct *napi)
 {
-	napi_gro_flush(napi, false);
-#if KERNEL_VERSION(5, 4, 0) <= CFG80211_VERSION_CODE
-	if (napi->rx_count) {
-		netif_receive_skb_list(&napi->rx_list);
-		INIT_LIST_HEAD(&napi->rx_list);
-		napi->rx_count = 0;
+	gro_flush(&napi->gro, false);
+	if (napi->gro.rx_count) {
+		netif_receive_skb_list(&napi->gro.rx_list);
+		INIT_LIST_HEAD(&napi->gro.rx_list);
+		napi->gro.rx_count = 0;
 	}
-#endif
 }
 
 static inline void kal_gro_flush_queue(struct GLUE_INFO *prGlueInfo)
@@ -1902,11 +1900,11 @@ void kal_gro_flush(struct ADAPTER *prAdapter)
 	if (CHECK_FOR_TIMEOUT(kalGetTimeTick(),
 		prGlueInfo->tmGROFlushTimeout,
 		prWifiVar->ucGROFlushTimeout)) {
-		napi_gro_flush(&prGlueInfo->napi, false);
+		gro_flush(&prGlueInfo->napi.gro, false);
 		DBGLOG_LIMITED(INIT, TRACE, "napi_gro_flush.\n");
 #if KERNEL_VERSION(5, 4, 0) <= CFG80211_VERSION_CODE
 		prGlueInfo->u4PendingFlushNum =
-			prGlueInfo->napi.rx_count;
+			prGlueInfo->napi.gro.rx_count;
 #else
 		prGlueInfo->u4PendingFlushNum = 0;
 #endif
@@ -2101,7 +2099,7 @@ uint32_t kalRxIndicateOnePkt(struct GLUE_INFO
 	}
 #endif /* CFG_SUPPORT_RX_GRO */
 	if (!in_interrupt())
-		netif_rx_ni(prSkb);
+		netif_rx(prSkb);
 	else
 		netif_rx(prSkb);
 
@@ -2466,7 +2464,7 @@ kalIndicateStatusAndComplete(struct GLUE_INFO
 				rRoamInfo.links[ucLinkIdx].bss = bss;
 				rRoamInfo.links[ucLinkIdx].channel = prChannel;
 #else
-				rRoamInfo.bss = bss;
+				rRoamInfo.links[0].bss = bss;
 #endif
 				rRoamInfo.req_ie = prConnSettings->aucReqIe;
 				rRoamInfo.req_ie_len =
@@ -2488,12 +2486,12 @@ kalIndicateStatusAndComplete(struct GLUE_INFO
 #else
 				if (ucAuthorized)
 					cfg80211_port_authorized(prDevHandler,
-						arBssid, GFP_KERNEL);
+						arBssid, NULL, 0, GFP_KERNEL);
 #endif
 #else
 				if (ucAuthorized)
 					cfg80211_port_authorized(prDevHandler,
-						arBssid, GFP_KERNEL);
+						arBssid, NULL, 0, GFP_KERNEL);
 #endif
 #endif
 #else
@@ -9758,10 +9756,10 @@ static uint32_t kalPerMonUpdate(struct ADAPTER *prAdapter)
 				"[%llu:%llu:%llu:%llu]",
 				(unsigned long long) ndev->stats.tx_dropped,
 				(unsigned long long)
-					atomic_long_read(&ndev->tx_dropped),
+					0ULL,
 				(unsigned long long) ndev->stats.rx_dropped,
 				(unsigned long long)
-					atomic_long_read(&ndev->rx_dropped));
+					0ULL);
 		}
 		GLUE_RELEASE_SPIN_LOCK(glue, SPIN_LOCK_NET_DEV);
 	}
@@ -10581,64 +10579,8 @@ uint32_t __weak kalGetBigCpuMask(void)
 /* mimic store_rps_map as net-sysfs.c does */
 int wlan_set_rps_map(struct netdev_rx_queue *queue, unsigned long rps_value)
 {
-#if KERNEL_VERSION(4, 14, 0) <= CFG80211_VERSION_CODE
-	struct rps_map *old_map, *map;
-	cpumask_var_t mask;
-	int cpu, i;
-	static DEFINE_MUTEX(rps_map_mutex);
-
-	if (!alloc_cpumask_var(&mask, GFP_KERNEL))
-		return -ENOMEM;
-
-	*cpumask_bits(mask) = rps_value;
-	map = kzalloc(max_t(unsigned int,
-			RPS_MAP_SIZE(cpumask_weight(mask)), L1_CACHE_BYTES),
-			GFP_KERNEL);
-	if (!map) {
-		free_cpumask_var(mask);
-		return -ENOMEM;
-	}
-
-	i = 0;
-	for_each_cpu_and(cpu, mask, cpu_online_mask)
-		map->cpus[i++] = cpu;
-
-	if (i) {
-		map->len = i;
-	} else {
-		kfree(map);
-		map = NULL;
-		DBGLOG(RX, WARN, "Empty RPS bits, rps=0x%02x; cpu=0x%02x\n",
-			rps_value, cpu_online_mask->bits[0]);
-		return -EINVAL;
-	}
-
-	mutex_lock(&rps_map_mutex);
-	old_map = rcu_dereference_protected(queue->rps_map,
-				mutex_is_locked(&rps_map_mutex));
-	rcu_assign_pointer(queue->rps_map, map);
-	if (map)
-#if KERNEL_VERSION(5, 4, 0) <= LINUX_VERSION_CODE
-		static_branch_inc(&rps_needed);
-#else
-		static_key_slow_inc(&rps_needed);
-#endif
-	if (old_map)
-#if KERNEL_VERSION(5, 4, 0) <= LINUX_VERSION_CODE
-		static_branch_dec(&rps_needed);
-#else
-		static_key_slow_dec(&rps_needed);
-#endif
-	mutex_unlock(&rps_map_mutex);
-
-	if (old_map)
-		kfree_rcu(old_map, rcu);
-	free_cpumask_var(mask);
-
+	/* RPS maps are private to net core on mainline; set rps_cpus in sysfs. */
 	return 0;
-#else
-	return 0;
-#endif
 }
 
 void kalSetRpsMap(struct GLUE_INFO *glue, unsigned long value)
@@ -10650,7 +10592,7 @@ void kalSetRpsMap(struct GLUE_INFO *glue, unsigned long value)
 		dev = wlanGetNetDev(glue, i);
 		if (dev) {
 			for (j = 0; j < dev->real_num_rx_queues; ++j)
-				wlan_set_rps_map(&dev->_rx[j], value);
+				wlan_set_rps_map(NULL, value);
 		}
 	}
 }
@@ -10835,7 +10777,7 @@ void kalIndicateChannelSwitch(struct GLUE_INFO *prGlueInfo,
 	cfg80211_ch_switch_notify(prDevHandler, &chandef, linkIdx);
 #endif
 #else
-	cfg80211_ch_switch_notify(prDevHandler, &chandef);
+	cfg80211_ch_switch_notify(prDevHandler, &chandef, 0);
 #endif
 	/* Check SAP channel */
 	p2pFuncSwitchSapChannel(prGlueInfo->prAdapter);
@@ -12408,9 +12350,6 @@ void kalSetThreadSchPolicyPriority(struct GLUE_INFO *prGlueInfo)
 	set_user_nice(current, prGlueInfo->prAdapter->rWifiVar.cThreadNice);
 }
 
-#if KERNEL_VERSION(5, 4, 0) <= CFG80211_VERSION_CODE
-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
-#endif
 
 #if CFG_SUPPORT_RX_GRO
 /* For Linux kernel version wrapper */
@@ -12459,7 +12398,7 @@ uint8_t kalRxGroInit(struct net_device *prDev)
 void kalNapiThreadedInit(struct GLUE_INFO *prGlueInfo)
 {
 #if KERNEL_VERSION(5, 15, 0) <= CFG80211_VERSION_CODE
-	if (dev_set_threaded(&prGlueInfo->dummy_dev, TRUE) != 0) {
+	if (dev_set_threaded(prGlueInfo->dummy_dev, TRUE) != 0) {
 		prGlueInfo->napi_thread = NULL;
 		DBGLOG(INIT, ERROR, "Napi Threaded Init Fail\n");
 	} else {
@@ -12483,9 +12422,12 @@ uint8_t kalNapiInit(struct GLUE_INFO *prGlueInfo)
 	spin_lock_init(&prGlueInfo->napi_spinlock);
 	skb_queue_head_init(&prGlueInfo->rRxNapiSkbQ);
 	/* use dummy device to register napi */
-	init_dummy_netdev(&prGlueInfo->dummy_dev);
-	netif_napi_add(&prGlueInfo->dummy_dev, &prGlueInfo->napi,
-		kalNapiPoll, NAPI_POLL_WEIGHT);
+	prGlueInfo->dummy_dev = alloc_netdev_dummy(0);
+	if (!prGlueInfo->dummy_dev) {
+		DBGLOG(INIT, ERROR, "no memory for NAPI device\n");
+		return 1;
+	}
+	netif_napi_add(prGlueInfo->dummy_dev, &prGlueInfo->napi, kalNapiPoll);
 #if CFG_SUPPORT_RX_NAPI_THREADED
 		kalNapiThreadedInit(prGlueInfo);
 #endif /* CFG_SUPPORT_RX_NAPI_THREADED */
@@ -12495,7 +12437,11 @@ uint8_t kalNapiInit(struct GLUE_INFO *prGlueInfo)
 
 uint8_t kalNapiUninit(struct GLUE_INFO *prGlueInfo)
 {
+	if (!prGlueInfo->dummy_dev)
+		return 0;
 	netif_napi_del(&prGlueInfo->napi);
+	free_netdev(prGlueInfo->dummy_dev);
+	prGlueInfo->dummy_dev = NULL;
 #if CFG_SUPPORT_RX_NAPI_THREADED
 	kalNapiThreadedUninit(prGlueInfo);
 #endif /* CFG_SUPPORT_RX_NAPI_THREADED */

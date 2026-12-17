@@ -948,21 +948,22 @@ static struct cfg80211_ops mtk_wlan_ops = {
 #endif
 };
 #else /* CFG_ENABLE_UNIFY_WIPHY */
+#include "vegas_cfg_ops.h"
 static struct cfg80211_ops mtk_cfg_ops = {
 	.add_virtual_intf = mtk_cfg_add_iface,
 	.del_virtual_intf = mtk_cfg_del_iface,
 	.change_virtual_intf = mtk_cfg_change_iface,
-	.add_key = mtk_cfg_add_key,
-	.get_key = mtk_cfg_get_key,
-	.del_key = mtk_cfg_del_key,
-	.set_default_mgmt_key = mtk_cfg_set_default_mgmt_key,
-	.set_default_key = mtk_cfg_set_default_key,
+	.add_key = v_add_key,
+	.get_key = v_get_key,
+	.del_key = v_del_key,
+	.set_default_mgmt_key = v_set_default_mgmt_key,
+	.set_default_key = v_set_default_key,
 	.get_station = mtk_cfg_get_station,
 #if CFG_SUPPORT_TDLS
 	.change_station = mtk_cfg_change_station,
 	.add_station = mtk_cfg_add_station,
 	.tdls_oper = mtk_cfg_tdls_oper,
-	.tdls_mgmt = mtk_cfg_tdls_mgmt,
+	.tdls_mgmt = v_tdls_mgmt,
 #if CFG_SUPPORT_TDLS_OFFCHANNEL
 	.tdls_channel_switch = mtk_tdls_channel_switch,
 	.tdls_cancel_channel_switch = mtk_tdls_cancel_channel_switch,
@@ -1012,7 +1013,7 @@ static struct cfg80211_ops mtk_cfg_ops = {
 #endif
 
 #if (CFG_SUPPORT_DFS_MASTER == 1)
-	.start_radar_detection = mtk_cfg_start_radar_detection,
+	.start_radar_detection = v_start_radar,
 #if KERNEL_VERSION(3, 13, 0) <= CFG80211_VERSION_CODE
 	.channel_switch = mtk_cfg_channel_switch,
 #endif
@@ -1024,12 +1025,12 @@ static struct cfg80211_ops mtk_cfg_ops = {
 	.deauth = mtk_cfg_deauth,
 	.disassoc = mtk_cfg_disassoc,
 	.start_ap = mtk_cfg_start_ap,
-	.change_beacon = mtk_cfg_change_beacon,
-	.stop_ap = mtk_cfg_stop_ap,
-	.set_wiphy_params = mtk_cfg_set_wiphy_params,
-	.set_bitrate_mask = mtk_cfg_set_bitrate_mask,
-	.set_tx_power = mtk_cfg_set_txpower,
-	.get_tx_power = mtk_cfg_get_txpower,
+	.change_beacon = v_change_beacon,
+	.stop_ap = v_stop_ap,
+	.set_wiphy_params = v_set_wiphy_params,
+	.set_bitrate_mask = v_set_bitrate_mask,
+	.set_tx_power = v_set_txpower,
+	.get_tx_power = v_get_txpower,
 #endif
 	.update_ft_ies = mtk_cfg80211_update_ft_ies,
 #ifdef CFG_SUPPORT_SNIFFER_RADIOTAP
@@ -2890,7 +2891,7 @@ static int wlanSetMacAddress(struct net_device *ndev, void *addr)
 #endif
 	}
 
-	COPY_MAC_ADDR(ndev->dev_addr, sa->sa_data);
+	eth_hw_addr_set(ndev, sa->sa_data);
 
 	return WLAN_STATUS_SUCCESS;
 }				/* end of wlanSetMacAddr() */
@@ -6043,8 +6044,7 @@ static int32_t wlanOnPreNetRegister(struct GLUE_INFO *prGlueInfo,
 				DBGLOG(INIT, WARN, "set MAC%f addr fail 0x%x\n",
 								i, rStatus);
 			} else {
-				kalMemCopy(ndev->dev_addr,
-					&MacAddr.sa_data, ETH_ALEN);
+				eth_hw_addr_set(ndev, MacAddr.sa_data);
 				kalMemCopy(ndev->perm_addr,
 					ndev->dev_addr,	ETH_ALEN);
 #if CFG_SHOW_MACADDR_SOURCE

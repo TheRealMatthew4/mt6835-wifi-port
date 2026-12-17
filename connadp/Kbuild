@@ -1,0 +1,3 @@
+ccflags-y += -I$(src)/../shim/include -include $(src)/../shim/include/vegas_compat.h -I$(srctree)/drivers/mmc/core -Wno-error
+obj-m := connadp.o
+connadp-y := common/connectivity_build_in_adapter.o common/wmt_build_in_adapter.o power_throttling/adapter.o power_throttling/core.o

@@ -100,14 +100,14 @@ void kalSetTaskUtilMinPct(int pid, unsigned int min)
 
 	/* get task_struct */
 	rcu_read_lock();
-	p = find_task_by_vpid(pid);
+	p = pid_task(find_vpid(pid), PIDTYPE_PID);
 	if (likely(p))
 		get_task_struct(p);
 	rcu_read_unlock();
 
 	/* sched_setattr */
 	if (likely(p)) {
-		ret = sched_setattr(p, &attr);
+		ret = sched_setattr_nocheck(p, &attr);
 		put_task_struct(p);
 	}
 }

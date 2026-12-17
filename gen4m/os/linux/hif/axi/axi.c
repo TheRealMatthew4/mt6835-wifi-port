@@ -479,7 +479,7 @@ exit:
 	return ret;
 }
 
-static int mtk_axi_remove(struct platform_device *pdev)
+static void mtk_axi_remove(struct platform_device *pdev)
 {
 	struct mt66xx_hif_driver_data *prDriverData =
 		platform_get_drvdata(pdev);
@@ -489,7 +489,6 @@ static int mtk_axi_remove(struct platform_device *pdev)
 	halFreeHifMem(pdev);
 	emi_mem_uninit(prChipInfo, pdev);
 	platform_set_drvdata(pdev, NULL);
-	return 0;
 }
 
 static int mtk_axi_suspend(struct platform_device *pdev,

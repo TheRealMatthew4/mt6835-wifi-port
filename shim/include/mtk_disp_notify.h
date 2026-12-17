@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: GPL-2.0 */
+#ifndef __MTK_DISP_NOTIFY_H__
+#define __MTK_DISP_NOTIFY_H__
+#include <linux/notifier.h>
+#define MTK_DISP_EARLY_EVENT_BLANK	0x00
+#define MTK_DISP_EVENT_BLANK		0x01
+enum { MTK_DISP_BLANK_UNBLANK, MTK_DISP_BLANK_POWERDOWN };
+static inline int mtk_disp_notifier_register(const char *s, struct notifier_block *nb) { return 0; }
+static inline int mtk_disp_notifier_unregister(struct notifier_block *nb) { return 0; }
+#endif

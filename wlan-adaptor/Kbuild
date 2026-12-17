@@ -1,3 +1,8 @@
+CONNAC_VER := 1_0
+MODULE_NAME := wmt_chrdev_wifi
+CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH := y
+ccflags-y += -I$(src)/../shim/include -include $(src)/../shim/include/vegas_compat.h
+ccflags-y += -I$(src)/../wmt/common_main/include -I$(src)/../wmt/common_main/linux/include -I$(src)/../wmt/debug_utility
 ###############################################################################
 # Necessary Check
 

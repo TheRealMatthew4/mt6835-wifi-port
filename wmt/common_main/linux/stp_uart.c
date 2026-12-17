@@ -597,7 +597,7 @@ static VOID stp_uart_tty_receive(
  *
  * Return Value:    Command dependent
  */
-static INT32 stp_uart_tty_ioctl(struct tty_struct *tty, struct file *file, UINT32 cmd, ULONG arg)
+static INT32 stp_uart_tty_ioctl(struct tty_struct *tty, UINT32 cmd, ULONG arg)
 {
 	INT32 err = 0;
 
@@ -610,7 +610,7 @@ static INT32 stp_uart_tty_ioctl(struct tty_struct *tty, struct file *file, UINT3
 		break;
 	default:
 		UART_PR_DBG("<!!> n_tty_ioctl_helper <!!>\n");
-		err = n_tty_ioctl_helper(tty, file, cmd, arg);
+		err = n_tty_ioctl_helper(tty, cmd, arg);
 		break;
 	};
 
@@ -796,7 +796,7 @@ static INT32 mtk_wcn_stp_uart_init(VOID)
 	stp_uart_ldisc.write = stp_uart_tty_write;
 	stp_uart_ldisc.ioctl = stp_uart_tty_ioctl;
 	stp_uart_ldisc.poll = stp_uart_tty_poll;
-	stp_uart_ldisc.receive_buf = stp_uart_tty_receive;
+	/* MT6835 talks to the radio over BTIF, never a UART ldisc. */
 	stp_uart_ldisc.write_wakeup = stp_uart_tty_wakeup;
 	stp_uart_ldisc.owner = THIS_MODULE;
 

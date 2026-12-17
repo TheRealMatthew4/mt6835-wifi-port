@@ -66,8 +66,18 @@ err:
 	return err;
 }
 
+/* Factory address; the mainline device tree carries no lk boot arguments. */
+static char *mac;
+module_param(mac, charp, 0444);
+MODULE_PARM_DESC(mac, "Wi-Fi MAC address (aa:bb:cc:dd:ee:ff)");
+
 int mmi_get_bootarg(char *key, char **value)
 {
+	if (mac && strlen(mac) >= 17 && !strncmp(key, "androidboot.wifimacaddr=", 24)) {
+		*value = mac;
+		return 0;
+	}
+
 #ifdef CONFIG_BOOT_CONFIG
 	return mmi_get_bootarg_dt(key, value, "mmi,bootconfig", "\n");
 #else
