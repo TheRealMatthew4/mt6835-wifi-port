@@ -4,6 +4,7 @@
  */
 /*-----------linux system header files----------------*/
 
+#include <linux/delay.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/device.h>
@@ -443,6 +444,20 @@ static int mtk_btif_suspend(struct platform_device *pdev, pm_message_t state)
 	BTIF_DBG_FUNC("++\n");
 	p_btif = platform_get_drvdata(pdev);
 	i_ret = _btif_suspend(p_btif);
+	/* vegas: the radio sends a last message (screen off) just before we
+	 * suspend; let the link drain instead of failing the whole suspend. */
+	{
+		int tries;
+
+		for (tries = 0; i_ret && p_btif && tries < 20 &&
+		     _btif_state_get(p_btif) == B_S_ON; tries++) {
+			msleep(50);
+			i_ret = _btif_suspend(p_btif);
+		}
+		if (tries)
+			BTIF_INFO_FUNC("suspend after %d waits, i_ret:%d\n",
+				       tries, i_ret);
+	}
 	BTIF_DBG_FUNC("--, i_ret:%d\n", i_ret);
 	return i_ret;
 }

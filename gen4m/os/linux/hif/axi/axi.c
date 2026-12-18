@@ -491,6 +491,10 @@ static void mtk_axi_remove(struct platform_device *pdev)
 	platform_set_drvdata(pdev, NULL);
 }
 
+static bool vegas_wake_on_wlan;
+module_param_named(wake_on_wlan, vegas_wake_on_wlan, bool, 0444);
+MODULE_PARM_DESC(wake_on_wlan, "let Wi-Fi interrupts wake the system (default off)");
+
 static int mtk_axi_suspend(struct platform_device *pdev,
 	pm_message_t state)
 {
@@ -733,7 +737,9 @@ int32_t glBusSetIrq(void *pvData, void *pfnIsr, void *pvCookie)
 				prHifInfo->u4IrqId, ret);
 		goto exit;
 	}
-	en_wake_ret = enable_irq_wake(prHifInfo->u4IrqId);
+	/* vegas: the Wi-Fi IRQ fires as soon as the system enters s2idle and
+	 * wakes it at once; only arm it as a wake source when asked. */
+	en_wake_ret = vegas_wake_on_wlan ? enable_irq_wake(prHifInfo->u4IrqId) : 0;
 	if (en_wake_ret)
 		DBGLOG(INIT, INFO, "enable_irq_wake(%u) ERROR(%d)\n",
 				prHifInfo->u4IrqId, en_wake_ret);
